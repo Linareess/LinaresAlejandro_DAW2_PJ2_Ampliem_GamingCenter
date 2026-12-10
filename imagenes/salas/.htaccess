@@ -1,0 +1,9 @@
+# Las imágenes subidas solo se sirven como ficheros estáticos:
+# aunque alguien consiguiera subir un .php, Apache no lo ejecutaría.
+<FilesMatch "\.(php|phtml|phar|php\d)$">
+    Require all denied
+</FilesMatch>
+<IfModule php_module>
+    php_flag engine off
+</IfModule>
+Options -Indexes

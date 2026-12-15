@@ -5,7 +5,10 @@ require_once __DIR__ . '/../config/autorizacion.php';
 // Mantenimiento (o el admin) marca un puesto del almacén como REPARADO: cierro su incidencia
 // y el puesto queda listo. Sigue en el almacén: solo el admin puede volver a colocarlo en un módulo.
 $volver = '../index/inventario_puestos.php';
-$conexion = exigirPeticionPost('resolver_incidencia', $volver);
+$conexion = exigirAcceso('resolver_incidencia');
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    redirigir($volver);
+}
 
 $idPuesto = enteroPositivo($_POST['id_puesto'] ?? null);
 $nota = textoRecibido($_POST['nota'] ?? '');
@@ -30,7 +33,8 @@ try {
     $consulta->execute(['id' => $idPuesto]);
     $incidencia = $consulta->fetch();
     if (!$incidencia) {
-        cancelarYRedirigir($conexion, $volver, 'sin_incidencia');
+        $conexion->rollBack();
+        redirigir($volver, 'sin_incidencia');
     }
 
     $cerrar = $conexion->prepare(
@@ -43,7 +47,8 @@ try {
         'nota' => $notaCierre,
         'id' => (int) $incidencia['id_incidencia'],
     ]);
-    // El puesto vuelve a estar operativo solo con cerrar la incidencia (su estado se calcula).
+    // Al cerrar la incidencia, el puesto vuelve a estar operativo (sigue en el almacén).
+    $conexion->prepare("UPDATE puestos_juego SET estado = 'operativo' WHERE id_puesto = :id")->execute(['id' => $idPuesto]);
 
     $conexion->commit();
     redirigir($volver, 'puesto_reparado');

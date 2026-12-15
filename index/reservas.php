@@ -104,7 +104,7 @@ $tituloPagina = 'Reservas';
         <?php if ($puedeReservar): ?>
             <section class="bloque">
                 <h2>Nueva reserva</h2>
-                <form class="formulario-reserva" action="../procesos/guardar_reserva.php" method="post" novalidate data-validacion data-formulario-reserva
+                <form class="formulario-reserva" action="../procesos/guardar_reserva.php" method="post" novalidate data-formulario-reserva
                       data-confirmacion="Se comprobará que el módulo esté libre en ese horario. ¿Hacer la reserva?" data-boton="Sí, reservar">
                     <div class="paso">
                         <span class="numero-paso">1</span>

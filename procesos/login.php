@@ -2,10 +2,11 @@
 
 require_once __DIR__ . '/../config/autorizacion.php';
 
-iniciarSesion();
+session_start();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    redirigirLogin();
+    header('Location: ../index/login.php');
+    exit;
 }
 
 $username = textoRecibido($_POST['username'] ?? '');
@@ -14,17 +15,18 @@ if (!is_string($password)) {
     $password = '';
 }
 
-// Guardo el usuario escrito para volver a ponerlo en el formulario si hay un error
-// (la contraseña nunca se guarda).
+
 $_SESSION['login_usuario'] = mb_substr($username, 0, 30, 'UTF-8');
 
-// La validación la hago aquí, en el servidor: el formulario no valida nada en el navegador.
+
 if ($username === '' || $password === '') {
-    redirigirLogin('campos_vacios');
+    header('Location: ../index/login.php?error=campos_vacios');
+    exit;
 }
-// Si es demasiado largo doy el mismo mensaje que con unas credenciales incorrectas, para no dar pistas.
+
 if (strlen($username) > 50 || strlen($password) > 100) {
-    redirigirLogin('credenciales');
+    header('Location: ../index/login.php?error=credenciales');
+    exit;
 }
 
 $conexion = obtenerConexion();
@@ -38,14 +40,16 @@ $consulta->execute(['username' => $username]);
 $usuario = $consulta->fetch();
 
 if (!$usuario || !password_verify($password, $usuario['password'])) {
-    redirigirLogin('credenciales');
+    header('Location: ../index/login.php?error=credenciales');
+    exit;
 }
 
 if (!isset(INICIO_POR_ROL[$usuario['rol']])) {
-    redirigirLogin('rol');
+    header('Location: ../index/login.php?error=rol');
+    exit;
 }
 
-// Nuevo id de sesión al autenticarse: evita que alguien reutilice uno anterior (fijación de sesión).
+
 unset($_SESSION['login_usuario']);
 session_regenerate_id(true);
 $_SESSION['usuario'] = [
@@ -56,5 +60,6 @@ $_SESSION['usuario'] = [
     'rol' => $usuario['rol'],
 ];
 
-header('Location: ' . rutaAplicacion(paginaInicioRol($usuario['rol'])));
+// Cada rol tiene su página de inicio (tabla INICIO_POR_ROL en config/autorizacion.php).
+header('Location: ../' . INICIO_POR_ROL[$usuario['rol']]);
 exit;

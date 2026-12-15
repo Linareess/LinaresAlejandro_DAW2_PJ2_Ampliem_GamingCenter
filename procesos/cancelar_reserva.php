@@ -13,7 +13,10 @@ if (($_POST['volver'] ?? '') === 'calendario') {
         $volver .= '?fecha=' . $fechaVuelta;
     }
 }
-$conexion = exigirPeticionPost('reservas_cancelar', $volver);
+$conexion = exigirAcceso('reservas_cancelar');
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    redirigir($volver);
+}
 $id = enteroPositivo($_POST['id_reserva'] ?? null);
 if ($id === null) {
     redirigir($volver, 'datos_invalidos');

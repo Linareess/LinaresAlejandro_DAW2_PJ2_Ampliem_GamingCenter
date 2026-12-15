@@ -18,7 +18,7 @@ CREATE TABLE zonas (
   UNIQUE KEY uq_zonas_nombre (nombre)
 ) ENGINE=InnoDB;
 
--- imagen: solo guardamos el nombre del fichero; el fichero vive en /imagenes/salas/.
+-- imagen: ruta del fichero dentro de /imagenes/ ('salas/sala-1.webp' de fábrica, 'subidas/xxxx.png' si la sube el admin).
 CREATE TABLE salas (
   id_sala  INT UNSIGNED NOT NULL AUTO_INCREMENT,
   nombre   VARCHAR(50)  NOT NULL,
@@ -67,12 +67,13 @@ CREATE TABLE modulos (
 ) ENGINE=InnoDB;
 
 -- Inventario de puestos: id_modulo NULL = el puesto está en el almacén.
--- El estado (operativo/averiado) no se guarda: lo calcula la vista v_puestos según tenga o no una
--- incidencia abierta (ver incidencias_puesto). Un puesto averiado siempre está en el almacén.
+-- estado: 'operativo' (funciona) o 'averiado' (tiene una incidencia abierta en incidencias_puesto).
+-- Un puesto averiado siempre está en el almacén.
 CREATE TABLE puestos_juego (
   id_puesto INT UNSIGNED NOT NULL AUTO_INCREMENT,
   codigo    VARCHAR(20)  NOT NULL,
   id_modulo INT UNSIGNED NULL DEFAULT NULL,
+  estado    ENUM('operativo', 'averiado') NOT NULL DEFAULT 'operativo',
   PRIMARY KEY (id_puesto),
   UNIQUE KEY uq_puestos_codigo (codigo),
   KEY idx_puestos_modulo (id_modulo),
@@ -245,39 +246,6 @@ CREATE TABLE incidencias_puesto (
     ON DELETE SET NULL ON UPDATE RESTRICT
 ) ENGINE=InnoDB;
 
--- Puestos con su estado calculado: averiado = tiene una incidencia abierta.
-CREATE VIEW v_puestos AS
-SELECT p.id_puesto, p.codigo, p.id_modulo,
-       IF(EXISTS (SELECT 1 FROM incidencias_puesto AS i WHERE i.id_puesto = p.id_puesto AND i.cerrada_en IS NULL),
-          'averiado', 'operativo') AS estado
-FROM puestos_juego AS p;
-
--- Historial unificado: ocupaciones directas + reservas, con las mismas columnas.
--- Las páginas filtran sobre esta vista y así no repiten la misma consulta dos veces.
-CREATE VIEW v_historial AS
-SELECT 'directa' AS origen, o.id_ocupacion AS id_registro, o.id_modulo, o.id_usuario, o.id_cliente,
-       o.num_jugadores, o.fecha_inicio, o.fecha_fin,
-       o.id_zona_snapshot AS id_zona, o.id_sala_snapshot AS id_sala,
-       o.nombre_zona_snapshot AS zona, o.nombre_sala_snapshot AS sala,
-       o.codigo_modulo_snapshot AS modulo, o.tipo_modulo_snapshot AS tipo_modulo,
-       o.nombre_usuario_snapshot AS usuario_nombre, o.apellido_usuario_snapshot AS usuario_apellido,
-       IF(o.fecha_fin IS NULL, 'en_curso', 'finalizada') AS estado
-FROM ocupaciones AS o
-UNION ALL
-SELECT 'reserva', r.id_reserva, r.id_modulo, r.id_usuario, r.id_cliente,
-       r.num_jugadores, r.fecha_inicio, r.fecha_fin,
-       r.id_zona_snapshot, r.id_sala_snapshot,
-       r.nombre_zona_snapshot, r.nombre_sala_snapshot,
-       r.codigo_modulo_snapshot, r.tipo_modulo_snapshot,
-       r.nombre_usuario_snapshot, r.apellido_usuario_snapshot,
-       CASE
-           WHEN r.cancelada_en IS NOT NULL THEN 'cancelada'
-           WHEN r.fecha_inicio > NOW() THEN 'pendiente'
-           WHEN r.fecha_fin > NOW() THEN 'en_curso'
-           ELSE 'finalizada'
-       END
-FROM reservas AS r;
-
 -- ---------- DATOS ----------
 
 -- Zonas del local.
@@ -298,8 +266,9 @@ INSERT INTO salas (id_sala, nombre, id_zona) VALUES
   (8, 'Sala 8', 3),
   (9, 'Sala 9', 3);
 
--- Imagen de cada sala (ficheros en /imagenes/salas/). El admin puede cambiarlas desde «Gestión del local».
-UPDATE salas SET imagen = CONCAT('sala-', id_sala, '.webp');
+-- Imagen de cada sala: las de fábrica están en /imagenes/salas/. El admin puede cambiarlas desde «Local»
+-- (las nuevas se guardan en /imagenes/subidas/ y las de fábrica no se borran nunca).
+UPDATE salas SET imagen = CONCAT('salas/sala-', id_sala, '.webp');
 
 -- tipos_modulo (10 filas)
 INSERT INTO tipos_modulo (id_tipo_modulo, nombre, capacidad) VALUES
@@ -764,8 +733,8 @@ INSERT INTO clientes (id_cliente, email, telefono, password, nombre, apellido) V
   (2, 'marc@ejemplo.com',  '600333444', '$2y$10$zFktNHO.zD8c8BpHZpnTbu3yG6EhGpawq1ej2AxnRAZR.q6oAAM2W', 'Marc', 'Puig Vila'),
   (3, 'sara@ejemplo.com',  NULL,        '$2y$10$zFktNHO.zD8c8BpHZpnTbu3yG6EhGpawq1ej2AxnRAZR.q6oAAM2W', 'Sara', 'Martín Gómez');
 
--- Almacén: 5 puestos listos (stock), 2 en incidencia (averiados) y 1 con una incidencia ya cerrada.
--- Solo el admin puede sacarlos del almacén y ponerlos en un módulo.
+-- Almacén: puestos listos (stock), 2 en incidencia (averiados) y 1 con una incidencia ya cerrada.
+-- El admin y los gamemasters pueden sacar un puesto listo del almacén y ponerlo en un módulo.
 INSERT INTO puestos_juego (id_puesto, codigo, id_modulo) VALUES
   (89, 'PC-ALM-01', NULL),
   (90, 'PC-ALM-02', NULL),
@@ -838,6 +807,36 @@ INSERT INTO incidencias_puesto (id_puesto, tipo, descripcion, id_modulo_origen, 
   (94, 'periferico', 'Gafas de realidad virtual con una lente rota.',     25, 3, @hoy - INTERVAL 1 DAY, NULL, NULL, NULL),
   (95, 'revision',   'Se calentaba demasiado: revisar ventilación.',      34, 8, @hoy - INTERVAL 4 DAY, 8, @hoy - INTERVAL 3 DAY, 'Limpiado el polvo del ventilador. Funciona bien.');
 
+-- ---------- DATOS PARA LA VIDEOEXPOSICIÓN ----------
+
+-- Los puestos con una incidencia abierta quedan marcados como averiados.
+UPDATE puestos_juego SET estado = 'averiado'
+WHERE id_puesto IN (SELECT id_puesto FROM incidencias_puesto WHERE cerrada_en IS NULL);
+
+-- Módulo S2-T2A (id 5, Duo): ocupado ahora por 2 jugadores y con un TERCER puesto (PC-ALM-01 sale del almacén).
+-- Sirve para el paso 34b: intentar sacar dos puestos de un módulo de tres con 2 jugadores (solo puede salir uno).
+UPDATE puestos_juego SET id_modulo = 5 WHERE id_puesto = 89;
+INSERT INTO movimientos_puesto (id_puesto, tipo, id_modulo_origen, id_modulo_destino, id_usuario, fecha) VALUES
+  (89, 'asignacion', NULL, 5, 1, @hoy - INTERVAL 1 DAY);
+
+-- Una gamemaster con historial variado (carla) para borrarla en el paso 37.
+-- No tiene ninguna ocupación abierta, así que el sistema la deja eliminar (mariano sí tiene una y NO se puede).
+INSERT INTO usuarios (id_usuario, username, password, nombre, apellido, id_rol) VALUES
+  (9, 'carla', '$2y$10$TOS6ImOg2OAj4GclcXOKeehOS7FkWYB0bUz9OvnLKeVhePECXS3vi', 'Carla', 'Navarro Pons', 2);
+
+INSERT INTO ocupaciones (id_ocupacion, id_modulo, id_usuario, num_jugadores, fecha_inicio, fecha_fin) VALUES
+  (278, 15, 9, 1, @hoy - INTERVAL 2 DAY + INTERVAL 18 HOUR, @hoy - INTERVAL 2 DAY + INTERVAL 20 HOUR),
+  (279, 16, 9, 1, @hoy - INTERVAL 1 DAY + INTERVAL 12 HOUR, @hoy - INTERVAL 1 DAY + INTERVAL 14 HOUR);
+
+INSERT INTO reservas (id_reserva, id_modulo, id_usuario, num_jugadores, fecha_inicio, fecha_fin, cancelada_en, creada_en) VALUES
+  -- En curso ahora.
+  (16, 9,  9, 2, @base - INTERVAL 30 MINUTE, @base + INTERVAL 90 MINUTE, NULL, @base - INTERVAL 1 DAY),
+  -- Pendientes (mañana).
+  (17, 10, 9, 1, @hoy + INTERVAL 1 DAY + INTERVAL 10 HOUR, @hoy + INTERVAL 1 DAY + INTERVAL 12 HOUR, NULL, @base - INTERVAL 5 HOUR),
+  (18, 14, 9, 2, @hoy + INTERVAL 1 DAY + INTERVAL 20 HOUR, @hoy + INTERVAL 1 DAY + INTERVAL 22 HOUR, NULL, @base - INTERVAL 5 HOUR),
+  -- Ya finalizada.
+  (19, 11, 9, 1, @hoy - INTERVAL 1 DAY + INTERVAL 9 HOUR, @hoy - INTERVAL 1 DAY + INTERVAL 11 HOUR, NULL, @hoy - INTERVAL 3 DAY);
+
 -- Snapshots: copiamos cómo eran zona, sala, módulo y usuario en el momento del registro.
 UPDATE ocupaciones AS o
 INNER JOIN modulos AS m ON m.id_modulo = o.id_modulo
@@ -874,12 +873,13 @@ SET r.nombre_zona_snapshot = z.nombre,
 -- Capacidad real de cada módulo (puestos operativos) frente a la nominal del tipo:
 -- SELECT m.codigo, tm.capacidad AS nominal, COUNT(p.id_puesto) AS real_operativos
 -- FROM modulos m JOIN tipos_modulo tm ON tm.id_tipo_modulo = m.id_tipo_modulo
--- LEFT JOIN v_puestos p ON p.id_modulo = m.id_modulo AND p.estado = 'operativo'
+-- LEFT JOIN puestos_juego p ON p.id_modulo = m.id_modulo AND p.estado = 'operativo'
 -- GROUP BY m.id_modulo, m.codigo, tm.capacidad;
 --
 -- Reservas que se solapan con una franja (así se comprueba la viabilidad):
 -- SELECT * FROM reservas WHERE id_modulo = 1 AND cancelada_en IS NULL
 --   AND fecha_inicio < '2026-12-31 20:00' AND fecha_fin > '2026-12-31 18:00';
 --
--- Historial unificado:
--- SELECT origen, estado, sala, modulo, fecha_inicio, fecha_fin FROM v_historial ORDER BY fecha_inicio DESC LIMIT 20;
+-- Ocupaciones y reservas de un gamemaster (antes y después de borrarlo, paso 37):
+-- SELECT id_ocupacion, id_usuario, nombre_usuario_snapshot FROM ocupaciones WHERE nombre_usuario_snapshot = 'Carla';
+-- SELECT id_reserva, id_usuario, nombre_usuario_snapshot FROM reservas WHERE nombre_usuario_snapshot = 'Carla';

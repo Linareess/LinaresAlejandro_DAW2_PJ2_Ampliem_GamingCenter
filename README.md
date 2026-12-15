@@ -16,7 +16,7 @@ Además, los **clientes** tienen su propio portal (`clientes/`): crear cuenta, e
 
 - WAMP o equivalente con **PHP 8.0 o posterior**, con `PDO`, `pdo_mysql` y `fileinfo`.
 - **MySQL 8**.
-- Un navegador moderno con JavaScript. La validación en cliente es una ayuda: el servidor vuelve a validarlo todo.
+- Un navegador moderno con JavaScript (animaciones, filtros y ventanas SweetAlert). Los formularios no se validan con JavaScript: valida siempre el servidor y el error sale en una ventana SweetAlert.
 - SweetAlert2, que se carga desde jsDelivr. Si el CDN no responde, se usa `confirm()`.
 
 ## Instalación
@@ -54,7 +54,7 @@ Todos los permisos están en una única matriz: `PERMISOS` en `config/autorizaci
 | Calendario (ocupación de cualquier día) | ✔ | ✔ | ✔ | |
 | Traer un puesto de otro módulo | ✔ | | ✔ | ✔ |
 | Reportar incidencia de un puesto (se retira del módulo) | ✔ | | ✔ | ✔ |
-| **Sacar** un puesto del almacén y colocarlo en un módulo | ✔ | | | |
+| **Sacar** un puesto reparado del almacén y colocarlo en un módulo | ✔ | | ✔ | |
 | Página «Almacén»: ver puestos e incidencias | ✔ | | solo lectura | ✔ |
 | Almacén: marcar un puesto como reparado | ✔ | | | ✔ |
 | Almacén: alta y baja de puestos | ✔ | | | |
@@ -120,9 +120,10 @@ El panel de gamemaster muestra tarjetas de salas sin depender de las fotos, acce
 - CRUD de zonas, salas, tipos y módulos. Las secciones se navegan con pestañas. Los formularios de alta son plegables y todos tienen filtros acumulativos.
 - Cada sala tiene una **imagen** que se puede subir y cambiar.
   - Se valida con `finfo` (el tipo MIME real del fichero), solo JPG/PNG/WEBP y como máximo 2 MB.
-  - El nombre del fichero se genera al azar.
-  - Un `.htaccess` impide ejecutar PHP en `imagenes/salas/`.
-  - La imagen anterior se borra después del `commit`.
+  - **Estructura:** `imagenes/salas/` son las imágenes de fábrica (no se borran nunca); `imagenes/subidas/` son las que sube el admin. En `salas.imagen` se guarda la ruta (`salas/sala-1.webp` o `subidas/3fa9....png`).
+  - El nombre del fichero subido se genera al azar: nunca se usa el nombre original, así dos imágenes con el mismo nombre no se pisan.
+  - Un `.htaccess` impide ejecutar PHP en las dos carpetas.
+  - Si la imagen anterior era una subida, se borra después del `commit`.
 - Archivar y eliminar:
   - No se puede archivar un recurso que tenga ocupaciones abiertas o reservas vigentes.
   - La eliminación definitiva solo se permite con recursos ya archivados. Borra su historial, pero **los puestos vuelven al almacén**.
@@ -148,7 +149,7 @@ El panel de gamemaster muestra tarjetas de salas sin depender de las fotos, acce
 - En cada petición se comprueba que la cuenta sigue existiendo y se vuelve a leer su rol. Si el admin cambia el rol o elimina a alguien, el cambio se aplica al momento.
 
 ### Historial
-- La vista SQL `v_historial` une ocupaciones directas y reservas.
+- El historial une ocupaciones directas y reservas con un `UNION ALL` (constante `TABLA_HISTORIAL` en `consultas/construir_condiciones_historial.php`).
 - Filtros acumulativos: zona, sala, módulo, personal, origen, estado y fechas. Se muestran 50 registros por página.
 - Las columnas *snapshot* guardan cómo eran la sala, el módulo y la persona en el momento del registro.
 

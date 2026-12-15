@@ -43,7 +43,7 @@ $tituloPagina = 'Clientes';
         <?php if ($puedeGestionar): ?>
             <details class="bloque bloque-plegable">
                 <summary>+ Crear un cliente nuevo</summary>
-                <form class="formulario-linea" action="../admin/procesos/guardar_cliente.php" method="post" novalidate data-validacion
+                <form class="formulario-linea" action="../admin/procesos/guardar_cliente.php" method="post" novalidate
                       data-confirmacion="¿Crear este cliente?" data-boton="Sí, crear">
                     <div class="campo">
                         <label for="nuevo-nombre">Nombre</label>
@@ -107,7 +107,7 @@ $tituloPagina = 'Clientes';
                                     data-filtro-reservas="<?= $vigentes > 0 ? 'con' : 'sin' ?>">
                                     <?php if ($puedeGestionar): ?>
                                         <td>
-                                            <form id="<?= $formulario ?>" action="../admin/procesos/guardar_cliente.php" method="post" novalidate data-validacion data-lote="clientes"
+                                            <form id="<?= $formulario ?>" action="../admin/procesos/guardar_cliente.php" method="post" novalidate data-lote="clientes"
                                                   data-confirmacion="¿Guardar los cambios de <?= e($cliente['nombre'] . ' ' . $cliente['apellido']) ?>?" data-boton="Sí, guardar">
                                                 <input type="hidden" name="id" value="<?= $id ?>">
                                             </form>

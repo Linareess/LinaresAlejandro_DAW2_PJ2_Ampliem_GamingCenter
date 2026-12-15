@@ -154,7 +154,7 @@ $tituloPagina = 'Almacén';
                                     </td>
                                     <td class="acciones-tabla columna-acciones">
                                         <?php if ($puesto['en_incidencia'] && $puedeReparar): ?>
-                                            <form class="formulario-poner" action="../procesos/resolver_incidencia.php" method="post" novalidate data-validacion
+                                            <form class="formulario-poner" action="../procesos/resolver_incidencia.php" method="post" novalidate
                                                   data-confirmacion="¿Este puesto ya está arreglado? Se cerrará su incidencia." data-boton="Sí, está reparado">
                                                 <input type="hidden" name="id_puesto" value="<?= $idPuesto ?>">
                                                 <label class="solo-lectura" for="nota-<?= $idPuesto ?>">Nota de reparación</label>
@@ -162,7 +162,7 @@ $tituloPagina = 'Almacén';
                                                 <button class="boton boton-principal" type="submit">Reparado</button>
                                             </form>
                                         <?php elseif (!$puesto['en_incidencia'] && $esAdmin): ?>
-                                            <form class="formulario-poner" action="../procesos/mover_puesto.php" method="post" novalidate data-validacion
+                                            <form class="formulario-poner" action="../procesos/mover_puesto.php" method="post" novalidate
                                                   data-confirmacion="¿Sacar el puesto <?= e($puesto['codigo']) ?> del almacén y ponerlo en el módulo elegido?" data-boton="Sí, colocar">
                                                 <input type="hidden" name="id_puesto" value="<?= $idPuesto ?>">
                                                 <label class="solo-lectura" for="destino-<?= $idPuesto ?>">Módulo</label>
@@ -198,7 +198,7 @@ $tituloPagina = 'Almacén';
         <?php if ($esAdmin): ?>
         <details class="bloque bloque-plegable">
             <summary>+ Dar de alta un puesto nuevo</summary>
-            <form class="formulario-linea" action="../procesos/guardar_puesto.php" method="post" novalidate data-validacion
+            <form class="formulario-linea" action="../procesos/guardar_puesto.php" method="post" novalidate
                   data-confirmacion="¿Dar de alta este puesto? Entrará en el almacén." data-boton="Sí, dar de alta">
                 <div class="campo">
                     <label for="nuevo-puesto">Código (está en la etiqueta del equipo)</label>

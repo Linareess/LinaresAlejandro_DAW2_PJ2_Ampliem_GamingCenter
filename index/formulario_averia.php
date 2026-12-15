@@ -13,7 +13,7 @@ $motivosAveria = rolUsuarioSesion() === 'gamemaster' ? MOTIVOS_INCIDENCIA : MOTI
 $sufijo = $averia['sufijo'] ?? '';
 $grupoActual = null;
 ?>
-<form class="<?= e($averia['clase']) ?>" action="<?= e(rutaAplicacion('procesos/enviar_almacen.php')) ?>" method="post" novalidate data-validacion
+<form class="<?= e($averia['clase']) ?>" action="<?= e(rutaAplicacion('procesos/enviar_almacen.php')) ?>" method="post" novalidate
       data-confirmacion="<?= e($averia['confirmacion']) ?>" data-boton="Sí, registrar avería">
     <input type="hidden" name="volver" value="<?= e($averia['volver']) ?>">
     <div class="campo">

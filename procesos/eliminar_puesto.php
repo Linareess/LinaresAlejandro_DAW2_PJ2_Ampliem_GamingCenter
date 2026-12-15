@@ -5,7 +5,10 @@ require_once __DIR__ . '/../config/autorizacion.php';
 // Doy de baja un puesto para siempre (por ejemplo, uno que no tiene arreglo).
 // Solo si está en el almacén: uno que está en un módulo primero hay que llevarlo al almacén.
 $volver = '../index/inventario_puestos.php';
-$conexion = exigirPeticionPost('gestionar_almacen', $volver);
+$conexion = exigirAcceso('gestionar_almacen');
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    redirigir($volver);
+}
 $id = enteroPositivo($_POST['id_puesto'] ?? null);
 if ($id === null) {
     redirigir($volver, 'datos_invalidos');

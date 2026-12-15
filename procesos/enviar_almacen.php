@@ -1,12 +1,9 @@
 <?php
 
 require_once __DIR__ . '/../config/autorizacion.php';
-require_once __DIR__ . '/../consultas/necesidad_puestos_modulo.php';
-require_once __DIR__ . '/../consultas/registrar_movimiento_puesto.php';
-require_once __DIR__ . '/../consultas/bloquear_puesto.php';
 
 // Llevo un puesto de un módulo al ALMACÉN. Lo puede hacer el gamemaster, mantenimiento y el admin,
-// pero SACARLO del almacén solo el admin (mover_puesto.php).
+// pero SACARLO del almacén (ya reparado) solo el admin o un gamemaster (mover_puesto.php).
 // Hay que indicar el motivo:
 //   - averia / periferico / revision / otra: abro una incidencia y el puesto queda averiado
 //     (no se podrá colocar hasta que se marque como reparado).
@@ -16,7 +13,10 @@ $volver = '../index/inventario_puestos.php';
 if (($_POST['volver'] ?? '') === 'salas') {
     $volver = '../gamemasters/panel_gamemaster.php';
 }
-$conexion = exigirPeticionPost('enviar_almacen', $volver);
+$conexion = exigirAcceso('enviar_almacen');
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    redirigir($volver);
+}
 
 $idPuesto = enteroPositivo($_POST['id_puesto'] ?? null);
 $motivo = textoRecibido($_POST['motivo'] ?? '');
@@ -44,33 +44,56 @@ if ($nota !== '') {
 try {
     $conexion->beginTransaction();
 
-    $puesto = bloquearPuesto($conexion, $idPuesto);
-    if ($puesto === null) {
-        cancelarYRedirigir($conexion, $volver, 'no_encontrado');
+    // 1) Bloqueo el puesto (FOR UPDATE) y miro dónde está.
+    $consultaPuesto = $conexion->prepare('SELECT id_modulo FROM puestos_juego WHERE id_puesto = :id FOR UPDATE');
+    $consultaPuesto->execute(['id' => $idPuesto]);
+    $puesto = $consultaPuesto->fetch();
+    if (!$puesto) {
+        $conexion->rollBack();
+        redirigir($volver, 'no_encontrado');
     }
     // Solo se llevan al almacén puestos que están en un módulo.
     if ($puesto['id_modulo'] === null) {
-        cancelarYRedirigir($conexion, $volver, 'sin_cambios');
+        $conexion->rollBack();
+        redirigir($volver, 'sin_cambios');
     }
     $idOrigen = (int) $puesto['id_modulo'];
 
-    // Bloqueo el módulo y miro cuántos puestos le quedarían sin este.
-    bloquearModulo($conexion, $idOrigen);
-    $quedarian = contarPuestosOperativos($conexion, $idOrigen) - 1;
-    $dejaSinSitio = $quedarian < puestosNecesariosModulo($conexion, $idOrigen);
+    // 2) Bloqueo el módulo y miro cuántos puestos le quedarían sin este.
+    $bloquearModulo = $conexion->prepare('SELECT id_modulo FROM modulos WHERE id_modulo = :id FOR UPDATE');
+    $bloquearModulo->execute(['id' => $idOrigen]);
+
+    $contar = $conexion->prepare("SELECT COUNT(*) FROM puestos_juego WHERE id_modulo = :id AND estado = 'operativo'");
+    $contar->execute(['id' => $idOrigen]);
+    $quedarian = (int) $contar->fetchColumn() - 1;
+
+    // Puestos que necesita el módulo: el máximo entre los jugadores de su ocupación abierta
+    // y los de sus reservas vigentes (en curso o futuras).
+    $necesita = $conexion->prepare(
+        'SELECT GREATEST(
+            COALESCE((SELECT MAX(num_jugadores) FROM ocupaciones
+                      WHERE id_modulo = :id1 AND fecha_fin IS NULL), 0),
+            COALESCE((SELECT MAX(num_jugadores) FROM reservas
+                      WHERE id_modulo = :id2 AND cancelada_en IS NULL AND fecha_fin > NOW()), 0)
+         )'
+    );
+    $necesita->execute(['id1' => $idOrigen, 'id2' => $idOrigen]);
+    $necesarios = (int) $necesita->fetchColumn();
+    $dejaSinSitio = $quedarian < $necesarios;
 
     if ($motivo === 'sobrante') {
         // Un puesto sin problema solo se devuelve si al módulo le siguen quedando puestos para su grupo.
         if ($dejaSinSitio) {
-            cancelarYRedirigir($conexion, $volver, 'puesto_en_uso');
+            $conexion->rollBack();
+            redirigir($volver, 'puesto_en_uso');
         }
         $conexion->prepare('UPDATE puestos_juego SET id_modulo = NULL WHERE id_puesto = :id')->execute(['id' => $idPuesto]);
-        registrarMovimientoPuesto($conexion, $idPuesto, 'retirada', $idOrigen, null, idUsuarioSesion());
         $resultado = 'enviado_almacen';
     } else {
         // Si hay un problema lo retiro SIEMPRE (el equipo no funciona), aunque el grupo se quede corto:
         // en ese caso aviso para que busquen otro puesto.
-        $conexion->prepare('UPDATE puestos_juego SET id_modulo = NULL WHERE id_puesto = :id')->execute(['id' => $idPuesto]);
+        // Sale del módulo y queda marcado como averiado hasta que mantenimiento lo repare.
+        $conexion->prepare("UPDATE puestos_juego SET id_modulo = NULL, estado = 'averiado' WHERE id_puesto = :id")->execute(['id' => $idPuesto]);
         $incidencia = $conexion->prepare(
             'INSERT INTO incidencias_puesto (id_puesto, tipo, descripcion, id_modulo_origen, id_usuario_abre)
              VALUES (:id_puesto, :tipo, :descripcion, :origen, :usuario)'
@@ -83,12 +106,18 @@ try {
             'usuario' => idUsuarioSesion(),
         ]);
         // El problema queda en la incidencia (con su motivo); el movimiento solo apunta que salió del módulo.
-        registrarMovimientoPuesto($conexion, $idPuesto, 'retirada', $idOrigen, null, idUsuarioSesion());
         $resultado = 'enviado_incidencia';
         if ($dejaSinSitio) {
             $resultado = 'enviado_incidencia_sin_sitio';
         }
     }
+
+    // 3) Apunto en el registro de movimientos que el puesto salió del módulo hacia el almacén.
+    $movimiento = $conexion->prepare(
+        'INSERT INTO movimientos_puesto (id_puesto, tipo, id_modulo_origen, id_modulo_destino, id_usuario, fecha)
+         VALUES (:id_puesto, :tipo, :origen, NULL, :id_usuario, NOW())'
+    );
+    $movimiento->execute(['id_puesto' => $idPuesto, 'tipo' => 'retirada', 'origen' => $idOrigen, 'id_usuario' => idUsuarioSesion()]);
 
     $conexion->commit();
 

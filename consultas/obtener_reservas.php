@@ -3,7 +3,7 @@
 // Reservas que siguen vigentes: las que están en curso y las pendientes, la más cercana primero.
 // Las ya terminadas o canceladas se consultan en el calendario y en el historial. Pongo un límite
 // para que, aunque haya cientos de reservas futuras, la página no cargue todas de golpe.
-// El estado se calcula comparando con NOW(), igual que en la vista v_historial.
+// El estado se calcula comparando con NOW(), igual que en construir_condiciones_historial.php.
 function obtenerReservas(PDO $conexion, ?int $idCliente = null): array
 {
     // Si me dan un cliente, solo devuelvo sus reservas (así se llega desde la página de Clientes).

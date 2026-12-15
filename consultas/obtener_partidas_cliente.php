@@ -3,7 +3,7 @@
 require_once __DIR__ . '/construir_condiciones_historial.php';
 
 // Partidas jugadas por un cliente: reservas ya empezadas y visitas sin reserva
-// en las que el gamemaster le identificó. Sale de la vista v_historial.
+// en las que el gamemaster le identificó. Sale de TABLA_HISTORIAL (el UNION de ocupaciones y reservas de construir_condiciones_historial.php).
 // 'minutos' = tiempo jugado (si sigue jugando, hasta ahora).
 function obtenerPartidasCliente(PDO $conexion, int $idCliente): array
 {
